@@ -2391,8 +2391,9 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   // B/W pass and text keeps its usual anti-aliasing. Night Mode does the same on
   // panels that skip the gray pass after an inverted page: an image would keep
   // only its B/W base, where both grays are black.
-  const bool nightWithoutGray = display.isInverted() && !renderer.grayscaleCapabilities().supported();
-  const bool imageGrayscale = SETTINGS.imageRendering != CrossPointSettings::IMAGES_DISPLAY_BW && !nightWithoutGray;
+  const bool imagesWithoutGray =
+      !HalDisplay::HAS_GRAY || (display.isInverted() && !renderer.grayscaleCapabilities().supported());
+  const bool imageGrayscale = SETTINGS.imageRendering != CrossPointSettings::IMAGES_DISPLAY_BW && !imagesWithoutGray;
   struct DitherScope {
     GfxRenderer& renderer;
     ~DitherScope() { renderer.setDitherImagesInBw(false); }
@@ -2409,7 +2410,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   const bool manualRefreshPending = forcedRefreshPending;
   forcedRefreshPending = false;
   const bool cleanImageBasePending = manualRefreshPending || pagesUntilFullRefresh <= 1;
-  const bool needsTextGrayscale = SETTINGS.textAntiAliasing;
+  const bool needsTextGrayscale = HalDisplay::HAS_GRAY && SETTINGS.textAntiAliasing;
   const bool needsAnyGrayscale = needsTextGrayscale || pageHasImages;
   const bool absoluteImageGrayscale =
       pageHasImages && !gpio.deviceIsX3() &&

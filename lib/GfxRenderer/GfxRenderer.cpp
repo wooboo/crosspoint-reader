@@ -1966,7 +1966,7 @@ bool GfxRenderer::drawBitmap(const Bitmap& bitmap, int x, int y, int maxWidth, i
   auto* rowBytes = rowScratch.get() + outputRowSize;
 
 #if CROSSPOINT_ACCELERATED_IMAGES
-  bool canPack = !isScaled;
+  bool canPack = !isScaled && HalDisplay::HAS_GRAY;
 #if CROSSPOINT_GRAY_UI
   canPack = canPack && !grayFrameActive_;
 #endif
@@ -2027,7 +2027,7 @@ bool GfxRenderer::drawBitmap(const Bitmap& bitmap, int x, int y, int maxWidth, i
       if (whiteAsTransparent && val == 3) continue;
 
       if (renderMode == BW && val < 3) {
-        drawPixel(screenX, screenY);
+        drawPixel(screenX, screenY, isBlackInBwPass(val, screenX, screenY));
       } else if (renderMode == GRAYSCALE_LSB || renderMode == GRAYSCALE_MSB) {
         const auto pixel = grayPlanePixel(val, renderMode == GRAYSCALE_MSB, absoluteGrayPlanes);
         if (pixel.write) drawPixel(screenX, screenY, pixel.black);

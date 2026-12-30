@@ -83,6 +83,11 @@ class HalGPIO {
 
   // Button input methods
   void update();
+
+#if FREEINK_DEVICE_M5
+  // Switches the PMIC rails of the panel and the SD card. False when the PMIC did not answer.
+  static bool setPanelAndSdPower(bool on);
+#endif
   bool isPressed(uint8_t buttonIndex) const;
   bool isPowerButtonPhysicallyPressed() const {
 #if CROSSPOINT_EMULATED == 0

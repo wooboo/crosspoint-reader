@@ -84,6 +84,11 @@ const ThemeMetrics& UITheme::getMetrics() const {
     if (hintsHidden) {
       adjustedMetrics.buttonHintsHeight = 0;
     }
+#if FREEINK_DEVICE_M5
+    // 600 px tall: five home rows must fit under Lyra's cover tile (56 + 242 + 16 px).
+    adjustedMetrics.menuRowHeight = std::min(adjustedMetrics.menuRowHeight, 48);
+    adjustedMetrics.menuSpacing = std::min(adjustedMetrics.menuSpacing, 6);
+#endif
     metricsForHiddenHints = hintsHidden;
     metricsValid = true;
   }

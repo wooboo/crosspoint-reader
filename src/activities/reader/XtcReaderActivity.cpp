@@ -195,10 +195,15 @@ void XtcReaderActivity::renderPage() {
       const uint8_t bit2 = (plane2[byteOffset] >> bitInByte) & 1;
       return (bit1 << 1) | bit2;
     };
+    // XTC counts 0 white, 1 dark gray, 2 light gray, 3 black; the renderer 0 black .. 3 white.
+    auto isBlackInBwPass = [&](uint16_t x, uint16_t y) {
+      static constexpr uint8_t LEVEL[] = {3, 1, 2, 0};
+      return GfxRenderer::isBlackInBwPass(LEVEL[getPixelValue(x, y)], x, y);
+    };
 
     for (uint16_t y = 0; y < pageHeight; y++) {
       for (uint16_t x = 0; x < pageWidth; x++) {
-        if (getPixelValue(x, y) >= 1) {
+        if (isBlackInBwPass(x, y)) {
           renderer.drawPixel(x, y, true);
         }
       }
@@ -248,7 +253,7 @@ void XtcReaderActivity::renderPage() {
     renderer.clearScreen();
     for (uint16_t y = 0; y < pageHeight; y++) {
       for (uint16_t x = 0; x < pageWidth; x++) {
-        if (getPixelValue(x, y) >= 1) {
+        if (isBlackInBwPass(x, y)) {
           renderer.drawPixel(x, y, true);
         }
       }

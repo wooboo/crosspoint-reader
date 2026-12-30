@@ -67,7 +67,12 @@ struct PageTurnResult {
 };
 
 inline PageTurnResult detectPageTurn(const MappedInputManager& input) {
+#if FREEINK_DEVICE_M5
+  // Pressing both keys sleeps (main.cpp), so the first one down must not turn the page.
+  constexpr bool usePress = false;
+#else
   const bool usePress = SETTINGS.longPressButtonBehavior == SETTINGS.OFF;
+#endif
   const bool tiltNext = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedForward();
   const bool tiltPrev = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedBack();
   const auto frontButtons = getFrontPageTurnButtons(input);
@@ -82,6 +87,10 @@ inline PageTurnResult detectPageTurn(const MappedInputManager& input) {
   const bool next = input.homeButtonAction() == HomeButtonAction::NextPage || tiltNext ||
                     pageButtonTriggered(MappedInputManager::Button::PageForward) || powerTurn ||
                     pageButtonTriggered(frontButtons.next);
+#if FREEINK_DEVICE_M5
+  // Both keys can still reach the long press together.
+  if (prev && next) return {false, false, false};
+#endif
   return {prev, next, tiltPrev || tiltNext};
 }
 

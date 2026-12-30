@@ -69,6 +69,10 @@ class HalDisplay {
     return einkDisplay.displayRetainedGrayscaleOverlay(x, y, w, h, restore);
   }
 
+  // False on panels with no gray waveform (PaperColor): draw dithered B/W only. Compile-time
+  // twin of the SDK's grayscaleCapabilities(), for per-pixel loops.
+  static constexpr bool HAS_GRAY = !FREEINK_DEVICE_M5;
+
   // Constructor with pin configuration
   HalDisplay();
 

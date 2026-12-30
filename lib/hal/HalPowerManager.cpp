@@ -22,6 +22,9 @@
 #if FREEINK_DEVICE_PAPERMONO
 #include <M5Pm1.h>
 #endif
+#if FREEINK_DEVICE_M5
+#include <driver/gpio.h>
+#endif
 
 #if FREEINK_DEVICE_PAPERS3
 #include <BoardPaperS3.h>
@@ -166,6 +169,17 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton)
   // guarantees that ordering).
   freeink::PowerManager::powerDownRailsForSleep();
 
+#if FREEINK_DEVICE_M5
+  // Cut the PMIC-switched panel and SD rails. The call above holds RESET high for a
+  // powered panel; hold it low instead, or it feeds the unpowered one.
+  {
+    const auto rst = static_cast<gpio_num_t>(BoardConfig::ACTIVE.display.rst);
+    gpio_hold_dis(rst);
+    gpio_set_level(rst, 0);
+    gpio_hold_en(rst);
+    HalGPIO::setPanelAndSdPower(false);
+  }
+#endif
 #if FREEINK_DEVICE_PAPERMONO
   // Its power button is behind the M5PM1 PMIC rather than an ESP GPIO, so
   // normal GPIO deep sleep would have no wake source. Ask the PMIC to shut the

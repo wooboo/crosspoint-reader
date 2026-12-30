@@ -12,6 +12,9 @@
 #if FREEINK_DEVICE_LILYGO
 #include <BoardT5S3.h>
 #endif
+#if FREEINK_DEVICE_M5
+#include <M5Pm1.h>
+#endif
 
 // Global HalGPIO instance
 HalGPIO gpio;
@@ -146,6 +149,29 @@ bool HalGPIO::consumeTouchEdge() {
 #endif
 }
 
+#if FREEINK_DEVICE_M5
+// The PMIC switches the panel (GPIO0) and the SD card (GPIO3). Both sit on one SPI
+// bus and storage mounts before the display starts, so power them together here.
+bool HalGPIO::setPanelAndSdPower(const bool on) {
+  namespace pm1 = freeink::m5pm1;
+  constexpr uint8_t RAILS = pm1::GPIO0 | (1 << 3);
+  constexpr uint8_t RAILS_FUNC = 0x03 | (0x03 << 6);  // two function bits per pin
+  // The first transfer can be lost while the PMIC wakes up.
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    pm1::beginBus();
+    if (!on && pm1::updateRegChecked(pm1::REG_GPIO_OUT, RAILS, 0)) return true;
+    if (on && pm1::updateRegChecked(pm1::REG_GPIO_FUNC0, RAILS_FUNC, 0) &&
+        pm1::updateRegChecked(pm1::REG_GPIO_DRV, RAILS, 0) && pm1::updateRegChecked(pm1::REG_GPIO_OUT, 0, RAILS) &&
+        pm1::updateRegChecked(pm1::REG_GPIO_MODE, 0, RAILS)) {
+      delay(50);  // let the card power up before it is mounted
+      return true;
+    }
+    delay(5);
+  }
+  return false;
+}
+#endif
+
 void HalGPIO::begin() {
 #if FREEINK_MCU_C3
   _deviceType = detectDeviceTypeWithFingerprint();
@@ -173,6 +199,12 @@ void HalGPIO::begin() {
     pinMode(BoardConfig::ACTIVE.usbDetect, INPUT_PULLUP);
   }
   inputMgr.begin();
+#if FREEINK_DEVICE_M5
+  // RX8130CE on the PMIC bus; the SDK's board profile does not list it.
+  BoardConfig::ACTIVE.sensors = {
+      freeink::m5pm1::SDA, freeink::m5pm1::SCL, freeink::m5pm1::I2C_HZ, 0x32, 0, 0, 0, BoardConfig::RtcType::Rx8130};
+  if (!setPanelAndSdPower(true)) LOG_ERR("GPIO", "PMIC did not switch on the panel and SD card");
+#endif
 #if FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_METALIO_EINK4_PLUS
   if (!inputMgr.beginBufferedTouch()) LOG_ERR("GPIO", "Touch sampler unavailable; using main-loop polling");
 #endif
@@ -398,6 +430,15 @@ bool HalGPIO::verifyPowerButtonWakeup(const unsigned long minimumHoldMs) {
       BoardConfig::isMetalioEInk4Plus() || BoardConfig::ACTIVE.input.power < 0) {
     return true;
   }
+
+#if FREEINK_DEVICE_M5
+  // Wakes on a click of button C, which is also Confirm/Back: wait for its release
+  // so the wake press does nothing else.
+  freeink::PowerManager::waitForPowerButtonRelease();
+  delay(10);          // let the contact settle
+  inputMgr.update();  // setup() checks next whether A is held for recovery mode
+  return true;
+#endif
 
   constexpr unsigned long POWER_WAKE_STABILITY_MS = 10;
   const bool heldAtFirstSample = inputMgr.isPowerButtonPhysicallyPressed();

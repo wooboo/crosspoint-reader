@@ -66,6 +66,8 @@ The device utilises the standard buttons on the Xteink X4 (in the same layout as
 
 Button layout can be customized in the **[Controls Settings](#363-controls)**.
 
+**M5Stack PaperColor** has three buttons: **A** is Up, **B** is Down, **C** is Confirm. Hold **C** for Back. Hold **A** and **B** together to sleep, and click **C** to wake. Page turns leave a yellowish background; a full refresh of about 16 seconds clears the screen as often as **Refresh Frequency** says, but at most every 10 pages.
+
 ### Taking a Screenshot
 
 When the Power button and the lower side button (Side Down) are pressed at the same time, it will take a screenshot and save it in the folder `screenshots/`.

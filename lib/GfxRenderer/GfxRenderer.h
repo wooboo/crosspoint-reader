@@ -624,7 +624,14 @@ class GfxRenderer {
   // "any ink is black". Only for pages that get no image grayscale pass,
   // because overlay gray planes expect every gray pixel black in the base.
   void setDitherImagesInBw(bool enabled) { ditherImagesInBw = enabled; }
-  bool imagesDitheredInBw() const { return ditherImagesInBw; }
+  bool imagesDitheredInBw() const { return ditherImagesInBw || !HalDisplay::HAS_GRAY; }
+  // B/W base pixel for a 2-bit level (0 black .. 3 white). Without a gray pass to follow,
+  // dark gray becomes 3 black pixels in 4 and light gray 1 in 4.
+  static bool isBlackInBwPass(const uint8_t level, const int x, const int y) {
+    if (HalDisplay::HAS_GRAY || level == 0 || level > 2) return level < 3;
+    const bool odd = (x & 1) && (y & 1);
+    return level == 1 ? !odd : odd;
+  }
 
   // Tiled grayscale (X4): stream one band of a plane straight to controller RAM
   // from `scratch` (panelWidthBytes * numRows, physical rows [yStart, yStart+

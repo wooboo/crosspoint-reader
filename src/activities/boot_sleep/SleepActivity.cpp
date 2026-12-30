@@ -37,9 +37,15 @@ namespace {
 // 0xFC partials), matching the clean pass before absolute gray below.
 #if FREEINK_DEVICE_METALIO_EINK4
 constexpr auto kSleepClean = HalDisplay::FULL_REFRESH;
+#elif FREEINK_DEVICE_M5
+// PaperColor: the sleep image stays up for hours, so give it the complete
+// waveform. That is what makes its background white instead of yellow.
+constexpr auto kSleepClean = HalDisplay::FULL_REFRESH;
 #else
 constexpr auto kSleepClean = HalDisplay::HALF_REFRESH;
 #endif
+// Base refresh for sleep images that take gray planes.
+constexpr auto kSleepGrayBase = HalDisplay::HAS_GRAY ? HalDisplay::HALF_REFRESH : HalDisplay::FULL_REFRESH;
 
 // The absolute gray paint has no base pass. On Metalio the prior screen shows
 // through it after the panel sits unpowered, so clean with 0xF7 first.
@@ -316,7 +322,7 @@ bool renderTransparentOverlayPass(HalFile& file, const OverlayBmpInfo& info, con
         case TransparentOverlayPass::BW:
           // Same first pass as custom bitmap sleep: all non-white levels are painted black.
           // Transparent overlay's only difference is that opaque white explicitly erases underlying text.
-          renderer.drawPixel(screenX, screenY, level < 3);
+          renderer.drawPixel(screenX, screenY, GfxRenderer::isBlackInBwPass(level, screenX, screenY));
           break;
         case TransparentOverlayPass::GrayscaleLsb:
         case TransparentOverlayPass::GrayscaleMsb: {
@@ -430,7 +436,7 @@ AlphaOverlayResult tryRenderTransparentOverlayBmp(HalFile& file, GfxRenderer& re
     cleanBeforeAbsoluteGray(renderer);
     if (!renderer.displayGrayscaleBase(sleepGrayscaleMode(renderer))) return AlphaOverlayResult::Error;
   } else {
-    renderer.displayGrayscaleBase(HalDisplay::HALF_REFRESH);
+    renderer.displayGrayscaleBase(kSleepGrayBase);
   }
 
   // Absolute planes retain B/W background bits; each visible overlay pixel is rewritten in both passes.
@@ -892,7 +898,7 @@ void SleepActivity::renderCustomSleepScreen() const {
 
 // Sleep screens paint with kSleepClean: HALF, not
 // the multi-flash GC waveform (0xF7) that FULL_REFRESH selects (#2471's blinking
-// complaint), except on Metalio.
+// complaint), except on Metalio and PaperColor.
 void SleepActivity::renderDefaultSleepScreen() const {
   if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::TRANSPARENT_CUSTOM &&
       SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
@@ -989,11 +995,11 @@ void SleepActivity::renderBitmapSleepScreen(const Bitmap& bitmap, const bool pre
     }
     if (!renderer.displayGrayscaleBase(sleepGrayscaleMode(renderer))) return;
   } else if (hasGreyscale) {
-    // OEM grayscale pipeline base. Must stay HALF: the gray nudge LUT is
+    // OEM grayscale pipeline base. Must stay HALF where a gray pass follows: the gray nudge LUT is
     // calibrated against the pixel state the single-pass HALF waveform leaves
     // behind. A FULL (GC) base parks pixels in a different charge state and
     // the differential nudge then lands unevenly (blotchy noise in gray areas).
-    renderer.displayGrayscaleBase(HalDisplay::HALF_REFRESH);
+    renderer.displayGrayscaleBase(kSleepGrayBase);
   } else {
     renderer.displayBuffer(kSleepClean);
   }
@@ -1082,7 +1088,7 @@ bool SleepActivity::renderTransparentOverlayPng(const std::string& path) const {
     if (overlayCover) cleanBeforeAbsoluteGray(renderer);
     if (!renderer.displayGrayscaleBase(sleepGrayscaleMode(renderer))) return false;
   } else {
-    renderer.displayGrayscaleBase(HalDisplay::HALF_REFRESH);
+    renderer.displayGrayscaleBase(kSleepGrayBase);
   }
 
   // Absolute planes retain B/W background bits; each visible overlay pixel is rewritten in both passes.
@@ -1228,5 +1234,7 @@ void SleepActivity::renderLastScreenSleepScreen() const {
 
 void SleepActivity::renderBlankSleepScreen() const {
   renderer.clearScreen();
+  // The complete waveform clears old content itself; a separate white pass would add 16 s.
+  if (FREEINK_DEVICE_M5 && SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::BLANK) return;
   renderer.displayBuffer(kSleepClean);
 }

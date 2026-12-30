@@ -945,7 +945,8 @@ void setup() {
       // Most devices return to sleep after a USB-powered cold boot.
       LOG_DBG("MAIN", "Wakeup reason: After USB Power");
 #if FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_PAPERMONO || FREEINK_DEVICE_EEGO_A4 || \
-    FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_PICCO || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_PAPERS3
+    FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_PICCO || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_PAPERS3 || \
+    FREEINK_DEVICE_M5
       // X4 Pro must stay awake so USB Serial/JTAG remains available after leaving
       // USB Drive and reconnecting the cable. Paper Mono and PaperS3 have no
       // armable GPIO wake (the button is behind the PMIC or power latch).
@@ -953,7 +954,8 @@ void setup() {
       // after a USB-powered boot, as does the Picco. EEGO A4's post-flash reset reads as
       // POWERON (native-USB), so a flash would otherwise be misclassified as a
       // USB-power cold boot and sleep. The Waveshare 3.97 reads the same way (its
-      // USB detect is a PMIC register, and charge termination reads as "no USB").
+      // USB detect is a PMIC register, and charge termination reads as "no USB"),
+      // and so does the PaperColor.
       // Sleeping any of these here would strand the device in a USB-replug boot
       // loop (or sleep right after a flash).
       break;
@@ -1426,6 +1428,21 @@ void loop() {
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
     return;
   }
+
+#if FREEINK_DEVICE_M5
+  // No PaperColor key reports Power: hold A and B together to sleep. Shorter than
+  // the reader's chapter-skip hold, so that does not fire first.
+  constexpr unsigned long SLEEP_CHORD_MS = 500;
+  static unsigned long chordStart = 0;
+  if (!gpio.isPressed(HalGPIO::BTN_UP) || !gpio.isPressed(HalGPIO::BTN_DOWN)) {
+    chordStart = 0;
+  } else if (chordStart == 0) {
+    chordStart = millis();
+  } else if (millis() >= allowSleepAt && millis() - chordStart >= SLEEP_CHORD_MS) {
+    enterDeepSleep();
+    return;
+  }
+#endif
 
   // With a double-click action and SLEEP, a press still within the click window is a
   // double-click candidate — let it be released and evaluated above instead

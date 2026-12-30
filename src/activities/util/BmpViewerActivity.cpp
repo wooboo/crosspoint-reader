@@ -309,7 +309,8 @@ void BmpViewerActivity::onEnter() {
 void BmpViewerActivity::onExit() {
   Activity::onExit();
   renderer.clearScreen();
-  renderer.displayBuffer(HalDisplay::HALF_REFRESH);
+  // Without gray there is nothing to scrub, and Half may take 16 s on that panel.
+  renderer.displayBuffer(HalDisplay::HAS_GRAY ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
 }
 
 bool BmpViewerActivity::saveJpegSleepCover() {

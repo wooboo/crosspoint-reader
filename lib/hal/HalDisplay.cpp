@@ -18,7 +18,19 @@ void HalDisplay::begin(bool seamless) {
     einkDisplay.setDisplayX3();
   }
 
+#if FREEINK_DEVICE_M5
+  // The panel shares its SPI bus with the SD card. EpdBus::beginTxn() raises the SD
+  // chip select before it waits for the bus lock, which cuts off a card write running
+  // in another task. Hide the pin from the bus: SdFat already keeps it high between
+  // its own locked transfers.
+  const auto sdCs = BoardConfig::ACTIVE.sd.cs;
+  BoardConfig::ACTIVE.sd.cs = BoardConfig::PIN_UNASSIGNED;
   einkDisplay.begin();
+  BoardConfig::ACTIVE.sd.cs = sdCs;
+  einkDisplay.setFullRefreshCompletesWaveform(true);
+#else
+  einkDisplay.begin();
+#endif
 
   if (seamless) {
     // Defuse the SDK's X3 _x3InitialFullSyncsRemaining counter (no-op on X4)
@@ -42,7 +54,34 @@ void HalDisplay::drawImage(const uint8_t* imageData, uint16_t x, uint16_t y, uin
   einkDisplay.drawImage(imageData, x, y, w, h, fromProgmem);
 }
 
+#if FREEINK_DEVICE_M5
+namespace {
+// Refreshes cut short since the last complete waveform. Kept in RTC memory because a
+// sleep or a silent restart does not clean the panel.
+constexpr uint32_t CUT_REFRESH_MAGIC = 0x43555431;
+constexpr uint32_t MAX_CUT_REFRESHES = 9;  // the tenth may be complete
+RTC_NOINIT_ATTR uint32_t cutRefreshMagic;
+RTC_NOINIT_ATTR uint32_t cutRefreshCount;
+
+// Fast and Half cut the color waveform short. That leaves ghosts and a charge on the
+// pixels, which only the complete ~16 s waveform removes: use it for a scheduled
+// cleanup (Half) once enough cut refreshes have run.
+HalDisplay::RefreshMode scheduleCompleteWaveform(HalDisplay::RefreshMode mode) {
+  if (cutRefreshMagic != CUT_REFRESH_MAGIC) {
+    cutRefreshMagic = CUT_REFRESH_MAGIC;
+    cutRefreshCount = MAX_CUT_REFRESHES;  // unknown panel state after power loss
+  }
+  if (mode == HalDisplay::HALF_REFRESH && cutRefreshCount >= MAX_CUT_REFRESHES) mode = HalDisplay::FULL_REFRESH;
+  cutRefreshCount = mode == HalDisplay::FULL_REFRESH ? 0 : cutRefreshCount + 1;
+  return mode;
+}
+}  // namespace
+#endif
+
 EInkDisplay::RefreshMode convertRefreshMode(HalDisplay::RefreshMode mode) {
+#if FREEINK_DEVICE_M5
+  mode = scheduleCompleteWaveform(mode);
+#endif
   switch (mode) {
     case HalDisplay::FULL_REFRESH:
       return EInkDisplay::FULL_REFRESH;
@@ -137,9 +176,14 @@ void HalDisplay::copyGrayscaleMsbBuffers(const uint8_t* msbBuffer) { einkDisplay
 void HalDisplay::cleanupGrayscaleBuffers(const uint8_t* bwBuffer) { einkDisplay.cleanupGrayscaleBuffers(bwBuffer); }
 void HalDisplay::setGlassFrame(const uint8_t* bwBuffer) { einkDisplay.setGlassFrame(bwBuffer); }
 
-void HalDisplay::displayGrayBuffer(bool turnOffScreen) { einkDisplay.displayGrayBuffer(turnOffScreen); }
+void HalDisplay::displayGrayBuffer(bool turnOffScreen) {
+  // Without a gray waveform the SDK would show the frame buffer, which holds a gray mask here.
+  if (!HAS_GRAY) return;
+  einkDisplay.displayGrayBuffer(turnOffScreen);
+}
 
 void HalDisplay::displayGrayBuffer(bool turnOffScreen, void (*idleWork)(void* ctx), void* ctx) {
+  if (!HAS_GRAY) return;
   struct IdleWork {
     void (*run)(void* ctx);
     void* ctx;
